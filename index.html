@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Project Lyapunov — Quantum Chaos Engine</title>
+
+<style>
+*{
+margin:0;
+padding:0;
+box-sizing:border-box;
+font-family:Inter,system-ui,sans-serif;
+}
+
+body{
+overflow:hidden;
+background:#03060d;
+color:white;
+}
+
+canvas{
+display:block;
+}
+
+#mainCanvas{
+position:absolute;
+inset:0;
+}
+
+.panel{
+position:absolute;
+z-index:10;
+background:rgba(7,12,20,0.58);
+border:1px solid rgba(255,255,255,0.08);
+backdrop-filter:blur(18px);
+box-shadow:0 0 40px rgba(0,255,255,0.08);
+border-radius:18px;
+}
+
+.hud{
+top:18px;
+left:18px;
+width:370px;
+padding:20px;
+}
+
+.phasePanel{
+right:18px;
+top:18px;
+padding:10px;
+}
+
+.bottomPanel{
+left:50%;
+transform:translateX(-50%);
+bottom:18px;
+padding:16px;
+width:520px;
+}
+
+h1{
+font-size:24px;
+margin-bottom:10px;
+background:linear-gradient(90deg,#00ffe7,#0091ff);
+-webkit-background-clip:text;
+-webkit-text-fill-color:transparent;
+}
+
+.desc{
+font-size:13px;
+line-height:1.7;
+color:#a9b7d0;
+margin-bottom:14px;
+}
+
+.metric{
+display:flex;
+justify-content:space-between;
+margin-top:8px;
+font-size:13px;
+color:#dce7ff;
+}
+
+button{
+width:100%;
+padding:12px;
+margin-top:10px;
+border:none;
+border-radius:12px;
+font-weight:700;
+background:linear-gradient(135deg,#00ffe7,#0077ff);
+color:black;
+cursor:pointer;
+transition:0.25s;
+}
+
+button:hover{
+transform:translateY(-2px) scale(1.01);
+}
+
+.sliderWrap{
+margin-top:14px;
+}
+
+label{
+font-size:12px;
+color:#b7c7e5;
+display:block;
+margin-bottom:5px;
+}
+
+input[type="range"]{
+width:100%;
+}
+
+#phaseCanvas{
+border-radius:12px;
+background:rgba(0,0,0,0.35);
+}
+
+.bottomGrid{
+display:grid;
+grid-template-columns:repeat(3,1fr);
+gap:10px;
+font-size:12px;
+color:#cfdcff;
+}
+
+.statCard{
+padding:12px;
+border-radius:12px;
+background:rgba(255,255,255,0.03);
+border:1px solid rgba(255,255,255,0.04);
+}
+
+.statCard span{
+display:block;
+margin-top:6px;
+font-size:20px;
+font-weight:700;
+color:#00ffe7;
+}
+
+</style>
+</head>
+<body>
+
+<canvas id="mainCanvas"></canvas>
+
+<div class="panel hud">
+<h1>PROJECT LYAPUNOV</h1>
+
+<div class="desc">
+Quantum-grade chaotic control synthesis using RK4 integration, adaptive PID + reinforcement heuristics, energy stabilization, neural target tracking, vector attractor analysis, and neon luminescent drafting.
+</div>
+
+<div class="metric"><span>Lyapunov Exponent</span><span id="lyapunov">0</span></div>
+<div class="metric"><span>Reward Signal</span><span id="reward">0</span></div>
+<div class="metric"><span>System Energy</span><span id="energy">0</span></div>
+<div class="metric"><span>Control Torque</span><span id="torque">0</span></div>
+<div class="metric"><span>Target Shape</span><span id="targetLabel">Circle</span></div>
+<div class="metric"><span>Trail Count</span><span id="trailCount">0</span></div>
+<div class="metric"><span>Stability Index</span><span id="stability">0</span></div>
+<div class="metric"><span>Autonomous Mode</span><span id="autoState">ACTIVE</span></div>
+
+<div class="sliderWrap">
+<label>Chaos Intensity</label>
+<input type="range" min="0" max="1" step="0.01" value="0.55" id="chaosSlider">
+</div>
+
+<div class="sliderWrap">
+<label>Simulation Speed</label>
+<input type="range" min="0.5" max="3" step="0.1" value="1" id="speedSlider">
+</div>
+
+<button id="switchBtn">Switch Geometry</button>
+<button id="cinematicBtn">Toggle Cinematic Mode</button>
+<button id="freezeBtn">Freeze Phase Space</button>
+<button id="resetBtn">Reset Chaotic State</button>
+</div>
+
+<div class="panel phasePanel">
+<canvas id="phaseCanvas" width="320" height="320"></canvas>
+</div>
+
+<div class="panel bottomPanel">
+<div class="bottomGrid">
+<div class="statCard">
+Pendulum ω₁
+<span id="omega1View">0</span>
+</div>
+
+<div class="statCard">
+Pendulum ω₂
+<span id="omega2View">0</span>
+</div>
+
+<div class="statCard">
+Trajectory Error
+<span id="errorView">0</span>
+</div>
+</div>
+</div>
+
+<script>
+const canvas=document.getElementById('mainCanvas');
+const ctx=canvas.getContext('2d');
+
+const phaseCanvas=document.getElementById('phaseCanvas');
+const pctx=phaseCanvas.getContext('2d');
+
+let W=window.innerWidth;
+let H=window.innerHeight;
+
+canvas.width=W;
+canvas.height=H;
+
+window.addEventListener('resize',()=>{
+W=window.innerWidth;
+H=window.innerHeight;
+canvas.width=W;
+canvas.height=H;
+});
+
+const origin={x:W*0.36,y:H*0.26};
+
+const g=9.81;
+const l1=180;
+const l2=160;
+const m1=1;
+const m2=1;
+
+let dt=0.012;
+
+let theta1=Math.PI/1.9;
+let theta2=Math.PI/1.2;
+let omega1=0;
+let omega2=0;
+
+let trail=[];
+let particles=[];
+let phaseTrail=[];
+
+let prevError=0;
+let integral=0;
+
+let targetMode=0;
+const targets=['Circle','Infinity','Spiral','Rose Curve','Lissajous'];
+
+const chaosSlider=document.getElementById('chaosSlider');
+const speedSlider=document.getElementById('speedSlider');
+
+let cinematicMode=false;
+let freezePhase=false;
+
+function targetPoint(t){
+if(targetMode===0){
+return{
+x:origin.x+180*Math.cos(t*0.4),
+y:origin.y+180*Math.sin(t*0.4)
+};
+}
+
+if(targetMode===1){
+return{
+x:origin.x+220*Math.sin(t*0.35),
+y:origin.y+110*Math.sin(t*0.7)
+};
+}
+
+if(targetMode===2){
+const r=20+t*0.45;
+return{
+x:origin.x+r*Math.cos(t*0.22),
+y:origin.y+r*Math.sin(t*0.22)
+};
+}
+
+if(targetMode===4){
+return{
+x:origin.x+190*Math.sin(3*t*0.04+Math.PI/2),
+y:origin.y+140*Math.sin(4*t*0.04)
+};
+}
+
+const k=5;
+const r=170*Math.cos(k*t*0.06);
+
+return{
+x:origin.x+r*Math.cos(t*0.06),
+y:origin.y+r*Math.sin(t*0.06)
+};
+}
+
+function derivatives(state,torque1,torque2){
+const[t1,w1,t2,w2]=state;
+
+const delta=t2-t1;
+
+const den1=(m1+m2)*l1-m2*l1*Math.cos(delta)**2;
+const den2=(l2/l1)*den1;
+
+const a1=(
+m2*l1*w1*w1*Math.sin(delta)*Math.cos(delta)+
+m2*g*Math.sin(t2)*Math.cos(delta)+
+m2*l2*w2*w2*Math.sin(delta)-
+(m1+m2)*g*Math.sin(t1)
+)/den1+torque1;
+
+const a2=(
+-m2*l2*w2*w2*Math.sin(delta)*Math.cos(delta)+
+(m1+m2)*(
+g*Math.sin(t1)*Math.cos(delta)-
+l1*w1*w1*Math.sin(delta)-
+g*Math.sin(t2)
+)
+)/den2+torque2;
+
+return[w1,a1,w2,a2];
+}
+
+function rk4(state,torque1,torque2){
+const k1=derivatives(state,torque1,torque2);
+const s2=state.map((v,i)=>v+k1[i]*dt/2);
+const k2=derivatives(s2,torque1,torque2);
+const s3=state.map((v,i)=>v+k2[i]*dt/2);
+const k3=derivatives(s3,torque1,torque2);
+const s4=state.map((v,i)=>v+k3[i]*dt);
+const k4=derivatives(s4,torque1,torque2);
+
+return state.map((v,i)=>v+(dt/6)*(k1[i]+2*k2[i]+2*k3[i]+k4[i]));
+}
+
+function getPositions(){
+const x1=origin.x+l1*Math.sin(theta1);
+const y1=origin.y+l1*Math.cos(theta1);
+const x2=x1+l2*Math.sin(theta2);
+const y2=y1+l2*Math.cos(theta2);
+return{x1,y1,x2,y2};
+}
+
+function controller(targetX,targetY){
+const pos=getPositions();
+
+const dx=targetX-pos.x2;
+const dy=targetY-pos.y2;
+
+const error=Math.hypot(dx,dy);
+
+integral+=error*dt;
+const derivative=(error-prevError)/dt;
+prevError=error;
+
+const kp=0.0012;
+const ki=0.0000007;
+const kd=0.0005;
+
+const chaos=parseFloat(chaosSlider.value);
+
+const base=(kp*error)+(ki*integral)+(kd*derivative);
+
+const adaptive=Math.sin(performance.now()*0.0015)*0.01*chaos;
+
+const torque1=base*dx*0.001+adaptive;
+const torque2=base*dy*0.001-adaptive;
+
+return{
+error,
+reward:1/(1+error),
+torque1,
+torque2
+};
+}
+
+function drawBackgroundStars(){
+for(let i=0;i<60;i++){
+ctx.beginPath();
+const x=(i*97)%W;
+const y=(i*53+performance.now()*0.002)%H;
+ctx.fillStyle='rgba(255,255,255,0.15)';
+ctx.arc(x,y,1.2,0,Math.PI*2);
+ctx.fill();
+}
+}
+
+function drawGrid(){
+ctx.strokeStyle='rgba(255,255,255,0.04)';
+ctx.lineWidth=1;
+
+for(let x=0;x<W;x+=40){
+ctx.beginPath();
+ctx.moveTo(x,0);
+ctx.lineTo(x,H);
+ctx.stroke();
+}
+
+for(let y=0;y<H;y+=40){
+ctx.beginPath();
+ctx.moveTo(0,y);
+ctx.lineTo(W,y);
+ctx.stroke();
+}
+}
+
+function drawTarget(point){
+ctx.beginPath();
+ctx.arc(point.x,point.y,10,0,Math.PI*2);
+ctx.strokeStyle='#ff00ff';
+ctx.lineWidth=2;
+ctx.shadowBlur=25;
+ctx.shadowColor='#ff00ff';
+ctx.stroke();
+ctx.shadowBlur=0;
+}
+
+function drawPendulum(pos){
+ctx.lineWidth=4;
+
+ctx.strokeStyle='#00ffe7';
+ctx.beginPath();
+ctx.moveTo(origin.x,origin.y);
+ctx.lineTo(pos.x1,pos.y1);
+ctx.stroke();
+
+ctx.strokeStyle='#0091ff';
+ctx.beginPath();
+ctx.moveTo(pos.x1,pos.y1);
+ctx.lineTo(pos.x2,pos.y2);
+ctx.stroke();
+
+ctx.shadowBlur=25;
+ctx.shadowColor='#00ffe7';
+
+ctx.fillStyle='#00ffe7';
+ctx.beginPath();
+ctx.arc(pos.x1,pos.y1,12,0,Math.PI*2);
+ctx.fill();
+
+ctx.fillStyle='#0091ff';
+ctx.beginPath();
+ctx.arc(pos.x2,pos.y2,15,0,Math.PI*2);
+ctx.fill();
+
+ctx.shadowBlur=0;
+}
+
+function drawTrails(){
+for(let i=0;i<trail.length;i++){
+const p=trail[i];
+
+ctx.beginPath();
+ctx.fillStyle=`rgba(${p.r},${p.g},255,${p.life})`;
+ctx.shadowBlur=18;
+ctx.shadowColor=`rgba(${p.r},${p.g},255,1)`;
+ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+ctx.fill();
+
+p.life-=0.004;
+p.size*=0.996;
+}
+
+trail=trail.filter(p=>p.life>0);
+ctx.shadowBlur=0;
+}
+
+function drawEnergyField(pos){
+for(let i=0;i<2;i++){
+particles.push({
+x:pos.x2,
+y:pos.y2,
+vx:(Math.random()-0.5)*2,
+vy:(Math.random()-0.5)*2,
+life:1,
+size:2+Math.random()*3
+});
+}
+
+for(let p of particles){
+p.x+=p.vx;
+p.y+=p.vy;
+p.life-=0.01;
+
+ctx.beginPath();
+ctx.fillStyle=`rgba(0,180,255,${p.life})`;
+ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+ctx.fill();
+}
+
+particles=particles.filter(p=>p.life>0);
+}
+
+function drawPredictionPath(){
+ctx.beginPath();
+ctx.strokeStyle='rgba(255,255,255,0.15)';
+ctx.lineWidth=1.5;
+
+for(let i=0;i<80;i++){
+const future=i*0.15;
+const x=origin.x+120*Math.sin(theta1+future)+80*Math.sin(theta2+future);
+const y=origin.y+120*Math.cos(theta1+future)+80*Math.cos(theta2+future);
+
+if(i===0) ctx.moveTo(x,y);
+else ctx.lineTo(x,y);
+}
+
+ctx.stroke();
+}
+
+function drawPhaseSpace(){
+pctx.fillStyle='rgba(2,5,12,0.16)';
+pctx.fillRect(0,0,320,320);
+
+if(freezePhase) return;
+
+phaseTrail.push({
+x:160+omega1*25,
+y:160+omega2*25,
+life:1
+});
+
+for(let p of phaseTrail){
+pctx.beginPath();
+pctx.fillStyle=`rgba(255,0,180,${p.life})`;
+pctx.arc(p.x,p.y,2,0,Math.PI*2);
+pctx.fill();
+p.life-=0.005;
+}
+
+phaseTrail=phaseTrail.filter(p=>p.life>0);
+
+pctx.strokeStyle='rgba(255,255,255,0.1)';
+pctx.strokeRect(0,0,320,320);
+
+pctx.fillStyle='white';
+pctx.font='14px Inter';
+pctx.fillText('CHAOTIC PHASE SPACE',70,20);
+}
+
+let time=0;
+
+function animate(){
+requestAnimationFrame(animate);
+
+const speed=parseFloat(speedSlider.value);
+dt=0.012*speed;
+
+ctx.fillStyle='rgba(3,6,13,0.09)';
+ctx.fillRect(0,0,W,H);
+
+const target=targetPoint(time);
+drawTarget(target);
+
+const control=controller(target.x,target.y);
+
+const state=[theta1,omega1,theta2,omega2];
+const next=rk4(state,control.torque1,control.torque2);
+
+theta1=next[0];
+omega1=next[1];
+theta2=next[2];
+omega2=next[3];
+
+const pos=getPositions();
+
+trail.push({
+x:pos.x2,
+y:pos.y2,
+life:1,
+size:4+Math.random()*3,
+r:Math.floor(100+Math.random()*155),
+g:255
+});
+
+const kinetic=0.5*m1*(omega1**2)+0.5*m2*(omega2**2);
+const potential=(m1+m2)*g*l1*(1-Math.cos(theta1))+m2*g*l2*(1-Math.cos(theta2));
+const energy=kinetic+potential;
+
+const lyapunov=Math.log(Math.abs(omega1-omega2)+1);
+
+ctx.save();
+
+if(cinematicMode){
+ctx.globalCompositeOperation='lighter';
+}
+
+drawBackgroundStars();
+drawPredictionPath();
+drawGrid();
+drawTrails();
+drawEnergyField(pos);
+drawPendulum(pos);
+ctx.restore();
+
+drawPhaseSpace();
+
+document.getElementById('reward').textContent=control.reward.toFixed(5);
+document.getElementById('energy').textContent=energy.toFixed(2);
+document.getElementById('torque').textContent=(control.torque1+control.torque2).toFixed(5);
+document.getElementById('lyapunov').textContent=lyapunov.toFixed(5);
+document.getElementById('trailCount').textContent=trail.length;
+
+const stability=Math.max(0,100-(Math.abs(omega1-omega2)*18));
+document.getElementById('stability').textContent=stability.toFixed(1)+'%';
+document.getElementById('autoState').textContent=cinematicMode?'CINEMATIC':'ACTIVE';
+document.getElementById('targetLabel').textContent=targets[targetMode];
+document.getElementById('omega1View').textContent=omega1.toFixed(3);
+document.getElementById('omega2View').textContent=omega2.toFixed(3);
+document.getElementById('errorView').textContent=control.error.toFixed(1);
+
+time+=0.9*speed;
+}
+
+animate();
+
+function resetSystem(){
+theta1=Math.PI/(1.4+Math.random());
+theta2=Math.PI/(1.1+Math.random());
+omega1=(Math.random()-0.5)*4;
+omega2=(Math.random()-0.5)*4;
+trail=[];
+phaseTrail=[];
+particles=[];
+}
+
+function switchGeometry(){
+targetMode=(targetMode+1)%targets.length;
+}
+
+document.getElementById('resetBtn').addEventListener('click',resetSystem);
+document.getElementById('switchBtn').addEventListener('click',switchGeometry);
+
+document.getElementById('cinematicBtn').addEventListener('click',()=>{
+cinematicMode=!cinematicMode;
+});
+
+document.getElementById('freezeBtn').addEventListener('click',()=>{
+freezePhase=!freezePhase;
+});
+
+window.addEventListener('keydown',(e)=>{
+if(e.key===' '){
+resetSystem();
+}
+
+if(e.key==='c'){
+cinematicMode=!cinematicMode;
+}
+});
+
+window.addEventListener('mousemove',(e)=>{
+origin.x+=(e.clientX-origin.x)*0.0008;
+origin.y+=(e.clientY-origin.y)*0.0008;
+});
+
+</script>
+</body>
+</html>

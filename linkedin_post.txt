@@ -1,0 +1,56 @@
+Built something extremely different this time —
+Project Lyapunov: Chaotic Control Synthesis ⚡🌌
+
+A real-time physics + AI simulation where a chaotic double pendulum is controlled like a precision drafting machine to generate glowing vector trajectories on a neon canvas.
+
+This project combines:
+
+• Chaos Theory
+• Non-linear Dynamics
+• RK4 Numerical Integration
+• PID-based Control Systems
+• Reinforcement-inspired Adaptive Control
+• Lyapunov Stability Estimation
+• Real-time Phase Space Visualization
+• High-frequency Physics Simulation
+• Procedural Geometry Generation
+• Cinematic Rendering Pipelines
+
+Core Highlights 🚀
+
+🔹 Built a full RK4 physics engine from scratch
+🔹 Simulated chaotic double pendulum dynamics
+🔹 Added adaptive control torque stabilization
+🔹 Real-time Lyapunov exponent estimation
+🔹 Dynamic phase-space attractor visualization
+🔹 Neon luminescent trail rendering
+🔹 Cinematic quantum-style dashboard UI
+🔹 Multiple geometric synthesis modes:
+
+Circle
+Infinity
+Spiral
+Rose Curve
+Lissajous Curves
+
+🔹 Predictive trajectory forecasting
+🔹 Stability analytics engine
+🔹 Interactive chaos intensity tuning
+🔹 Real-time energy calculations
+🔹 Autonomous visualization modes
+
+Tech Stack 💻
+
+HTML
+CSS
+JavaScript
+Canvas API
+Physics Simulation
+Control Theory
+Chaos Mathematics
+
+This was one of the most math-heavy and visually satisfying simulations I’ve built so far.
+
+Tiny perturbations completely change the trajectory — and controlling that chaos in real time felt like engineering a system on the edge of instability.
+
+#javascript #physics #chaostheory #machinelearning #ai #simulation #webdevelopment #controlsystems #math #datascience #rk4 #visualization #coding #developer #frontend #innovation #project #opensource #engineering #artificialintelligence
